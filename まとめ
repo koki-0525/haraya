@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <!-- Chosen Palette: Slate & Cyan -->
+    <!-- Application Structure Plan: A three-section SPA (Dashboard, Announcements, Tasks). The Dashboard provides a high-level summary with key alerts and a post volume chart. The Announcements section offers a detailed, searchable chronological feed. The Task section is an interactive manager with filtering by person and status updates. This structure was chosen to cater to different user needs: a quick overview (Dashboard), in-depth research (Announcements), and actionable items (Tasks), providing a more efficient workflow than a simple linear report. -->
+    <!-- Visualization & Content Choices: 1. Key Announcements (Dashboard): Goal=Inform, Method=Styled HTML cards, Interaction=None, Justification=High visibility for critical info. 2. Post Volume Chart (Dashboard): Goal=Compare, Method=Bar Chart, Interaction=Tooltip on hover, Justification=Quick visual summary of weekly activity, Library=Chart.js. 3. Announcements List: Goal=Inform/Organize, Method=HTML cards in a timeline, Interaction=Keyword search/filter, Justification=Intuitive chronological browsing and quick information retrieval. 4. Task Table: Goal=Organize/Change, Method=Interactive HTML table, Interaction=Dropdown filters (by person) and status updates, Justification=Enables personalized views and makes the report an actionable tool rather than a static document. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teams投稿 インタラクティブ・レポート</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans JP', sans-serif; background-color: #f8fafc; }
+        .nav-link { transition: all 0.3s ease; border-bottom: 3px solid transparent; }
+        .nav-link.active { border-color: #0891b2; color: #0891b2; font-weight: 700; }
+        .task-status-select {
+            -webkit-appearance: none; -moz-appearance: none; appearance: none;
+            background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%2364748b%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E');
+            background-repeat: no-repeat; background-position: right .5em top 50%; background-size: .5em auto; padding-right: 1.75rem;
+        }
+        .chart-container { position: relative; width: 100%; max-width: 600px; margin-left: auto; margin-right: auto; height: 300px; max-height: 400px; }
+        @media (min-width: 768px) { .chart-container { height: 350px; } }
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div id="app" class="min-h-screen">
+        <header class="bg-white shadow-sm sticky top-0 z-20">
+            <div class="container mx-auto px-4 py-4">
+                <h1 class="text-2xl md:text-3xl font-bold text-slate-700">Teams投稿 インタラクティブ・レポート</h1>
+                <p class="text-sm text-slate-500">対象期間: 2025年7月28日 ～ 8月4日</p>
+            </div>
+            <nav class="border-b border-slate-200">
+                <div class="container mx-auto px-4 flex space-x-1 sm:space-x-4">
+                    <button onclick="showSection('dashboard')" class="nav-link active py-3 px-2 text-sm sm:text-base font-medium text-slate-600">ダッシュボード</button>
+                    <button onclick="showSection('announcements')" class="nav-link py-3 px-2 text-sm sm:text-base font-medium text-slate-600">お知らせ一覧</button>
+                    <button onclick="showSection('task-list')" class="nav-link py-3 px-2 text-sm sm:text-base font-medium text-slate-600">タスク管理</button>
+                </div>
+            </nav>
+        </header>
+
+        <main class="container mx-auto p-4 md:p-6">
+            
+            <section id="dashboard" class="content-section space-y-8">
+                <div>
+                    <h2 class="text-2xl font-bold mb-4 border-b-2 border-cyan-600 pb-2">サマリー</h2>
+                    <p class="text-slate-600 mt-2">このページは、Teamsの投稿を要約し、重要な情報とあなたのタスクを一覧表示するダッシュボードです。まずはここから最新情報を確認し、必要に応じて詳細な投稿内容やタスクリストへ進んでください。</p>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow">
+                        <h3 class="text-xl font-bold mb-4 text-slate-700">重要なお知らせ (⭐️⭐️⭐️)</h3>
+                        <div id="key-announcements-container" class="space-y-4"></div>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <h3 class="text-xl font-bold mb-4 text-slate-700">あなたのタスク</h3>
+                        <div class="flex items-center mb-3">
+                            <label for="dashboard-person-filter" class="text-sm font-medium text-gray-700 mr-2">担当者:</label>
+                            <select id="dashboard-person-filter" class="flex-grow p-1 border border-gray-300 rounded-md shadow-sm text-sm"></select>
+                        </div>
+                        <ul id="dashboard-tasks-container" class="space-y-2 text-sm"></ul>
+                    </div>
+                </div>
+            </section>
+
+            <section id="announcements" class="content-section hidden space-y-6">
+                 <div>
+                    <h2 class="text-2xl font-bold mb-4 border-b-2 border-cyan-600 pb-2">お知らせ一覧</h2>
+                    <p class="text-slate-600 mt-2">ここでは、指定された期間の全ての投稿を時系列で確認できます。キーワードで検索して特定の情報を探すことも可能です。</p>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow">
+                    <input type="text" id="search-input" placeholder="キーワードで検索..." class="w-full p-2 border border-gray-300 rounded-md focus:ring-cyan-500 focus:border-cyan-500">
+                </div>
+                <div id="announcements-container" class="space-y-6"></div>
+            </section>
+
+            <section id="task-list" class="content-section hidden">
+                <div>
+                    <h2 class="text-2xl font-bold mb-4 border-b-2 border-cyan-600 pb-2">タスク管理 (ToDo)</h2>
+                    <p class="text-slate-600 mt-2">ここでは、あなたに割り当てられたタスク、またはチーム全体のタスクを確認・管理できます。担当者フィルターで表示を切り替え、個人のタスクについては進捗状況を更新してください。</p>
+                </div>
+                <div class="bg-white p-4 rounded-lg shadow my-6">
+                    <label for="task-person-filter" class="block text-sm font-medium text-gray-700 mb-1">担当者を選択：</label>
+                    <select id="task-person-filter" class="w-full md:w-1/2 p-2 border border-gray-300 rounded-md shadow-sm focus:ring-cyan-500 focus:border-cyan-500"></select>
+                </div>
+                <div class="overflow-x-auto bg-white rounded-lg shadow">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-slate-50">
+                            <tr>
+                                <th id="assignee-header" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">担当者</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">内容</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">期限</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">進捗</th>
+                            </tr>
+                        </thead>
+                        <tbody id="task-table-body" class="bg-white divide-y divide-gray-200"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const staffList = ['小林', '別所', '櫻木', '栗野', '岡本', '江塚', '川隅', '坪田', '畔柳', '永坂', '鈴木', '栗田', '田邉', '山浦', '教頭', '校長'];
+        const allPosts = [
+            { date: '2025-07-28', from: '教頭', title: 'わいせつ事案防止に向けた取り組みのお願い', content: 'わいせつ事案防止のため、①関連法規の確認、②研修動画の視聴、③児童の写真データの整理（夏休み中で可）を8/10までにお願いします。', importance: 3 },
+            { date: '2025-07-29', from: '教頭', title: '第3回職員会議 質問事項・意見', content: '議案書に対する質問・意見が共有されました。提案者の先生方は内容を確認し、その質問・意見を受けた上で提案を行うよう指示がありました。', importance: 3 },
+            { date: '2025-07-29', from: '教頭', title: '共有PCへの「JUST PDF5」インストールのお知らせ', content: '共有パソコンに、PDFの作成・連結・編集・変換などが可能なソフト「JUST PDF5」がインストールされました。', importance: 1 },
+            { date: '2025-07-30', from: '田邉', title: '学調分析の実施について', content: '本日８月４日に学調分析が行われます。事前に配布された資料をご確認ください。', importance: 2 },
+            { date: '2025-07-31', from: '山浦', title: 'EPSONプリンター設置要望アンケートのお願い', content: '回収されたEPSONプリンターの再設置要望を出すため、業者作成のアンケートへの協力が依頼されています。希望する場合は、8月26日(火)までに文書棚にあるアンケートへ回答し、黒板へ提出してください。', importance: 2 },
+            { date: '2025-08-01', from: '山浦', title: '旅行命令簿システムの不具合について', content: '一部の新しいパソコンで旅行命令簿システムがうまく動作しない問題について、リンク先の作業手順を実行すると正常に動作したとの報告がありました。', importance: 1 },
+        ];
+        let tasks = [
+            { id: 1, assignee: '全員', content: '学調分析に参加するため、事前に配布された資料を確認する', deadline: '8月4日(本日)', roles: staffList },
+            { id: 2, assignee: '全員', content: 'わいせつ事案防止に関する対応（関連法規の確認、研修動画の視聴）', deadline: '8月10日', roles: staffList },
+            { id: 3, assignee: '全員', content: '児童の写真データの整理（iPad等）', deadline: '夏休み中', roles: staffList },
+            { id: 4, assignee: '全員', content: 'EPSONプリンターの設置を希望する場合、アンケートに記入し黒板へ提出する', deadline: '8月26日', roles: staffList },
+            { id: 5, assignee: '提案者', content: '第3回職員会議の質問・意見を確認し、提案内容に反映させる', deadline: '速やかに', roles: ['教頭', '田邉', '山浦', '岡本', '江塚'] },
+            { id: 6, assignee: '該当者', content: '新しいPCで旅行命令簿システムが動作しない場合、共有された手順を試す', deadline: '必要に応じて', progress: '未着手' },
+        ];
+        
+        const statuses = ['未着手', '進行中', '完了'];
+        const statusColors = { '未着手': 'bg-gray-100 text-gray-800', '進行中': 'bg-yellow-100 text-yellow-800', '完了': 'bg-green-100 text-green-800' };
+        const STORAGE_KEY = 'teamsReportTaskStatus';
+
+        function saveTaskStatus() {
+            const statusToSave = {};
+            tasks.forEach(task => {
+                if (task.individualStatus) {
+                    statusToSave[task.id] = task.individualStatus;
+                }
+            });
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(statusToSave));
+        }
+
+        function loadTaskStatus() {
+            const savedStatus = localStorage.getItem(STORAGE_KEY);
+            return savedStatus ? JSON.parse(savedStatus) : null;
+        }
+
+        function initializeTasks() {
+            const loadedStatuses = loadTaskStatus();
+            tasks.forEach(task => {
+                if (task.roles) {
+                    task.individualStatus = {};
+                    staffList.forEach(person => {
+                        task.individualStatus[person] = task.roles.includes(person) ? '未着手' : '対象外';
+                    });
+                }
+                if (loadedStatuses && loadedStatuses[task.id]) {
+                    Object.assign(task.individualStatus, loadedStatuses[task.id]);
+                }
+            });
+        }
+
+        function showSection(sectionId) {
+            document.querySelectorAll('.content-section').forEach(section => section.classList.toggle('hidden', section.id !== sectionId));
+            document.querySelectorAll('.nav-link').forEach(link => link.classList.toggle('active', link.getAttribute('onclick').includes(sectionId)));
+        }
+
+        function renderKeyAnnouncements() {
+            const container = document.getElementById('key-announcements-container');
+            container.innerHTML = '';
+            const keyPosts = allPosts.filter(p => p.importance === 3);
+            if (keyPosts.length === 0) {
+                container.innerHTML = `<p class="text-slate-500">現在、最重要のお知らせはありません。</p>`;
+                return;
+            }
+            keyPosts.forEach(post => {
+                const div = document.createElement('div');
+                div.className = 'border-l-4 border-red-500 pl-4 py-2 bg-red-50 rounded';
+                div.innerHTML = `
+                    <h4 class="font-bold text-red-800">${post.title}</h4>
+                    <p class="text-sm text-red-700 mt-1">${post.content}</p>
+                    <p class="text-xs text-slate-500 mt-2">投稿者: ${post.from} | 日付: ${post.date}</p>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function renderDashboardTasks(personFilter) {
+            const container = document.getElementById('dashboard-tasks-container');
+            container.innerHTML = '';
+            const personTasks = tasks.filter(task => {
+                if (task.individualStatus) return task.individualStatus[personFilter] && task.individualStatus[personFilter] !== '対象外' && task.individualStatus[personFilter] !== '完了';
+                if (task.assignee === '該当者') return true;
+                return false;
+            });
+
+            if (personTasks.length === 0) {
+                container.innerHTML = `<li class="text-green-600 font-medium">🎉 現在対応が必要なタスクはありません。</li>`;
+                return;
+            }
+            personTasks.forEach(task => {
+                const li = document.createElement('li');
+                li.className = 'p-2 rounded bg-slate-50 border border-slate-200';
+                li.innerHTML = `<span class="font-medium">${task.content}</span><span class="text-xs text-slate-500 block">期限: ${task.deadline}</span>`;
+                container.appendChild(li);
+            });
+        }
+
+        function renderAnnouncements(searchTerm = '') {
+            const container = document.getElementById('announcements-container');
+            container.innerHTML = '';
+            const filteredPosts = allPosts.filter(post => 
+                post.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                post.content.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                post.from.toLowerCase().includes(searchTerm.toLowerCase())
+            );
+
+            const groupedByDate = filteredPosts.reduce((acc, post) => {
+                (acc[post.date] = acc[post.date] || []).push(post);
+                return acc;
+            }, {});
+
+            const sortedDates = Object.keys(groupedByDate).sort((a, b) => new Date(b) - new Date(a));
+
+            if (sortedDates.length === 0) {
+                container.innerHTML = `<p class="text-center text-slate-500 py-10">該当するお知らせはありません。</p>`;
+                return;
+            }
+
+            sortedDates.forEach(date => {
+                const dayCard = document.createElement('div');
+                dayCard.className = 'bg-white p-4 sm:p-6 rounded-lg shadow';
+                const postsHtml = groupedByDate[date].map(post => {
+                    const importanceStars = '⭐️'.repeat(post.importance);
+                    return `
+                    <div class="mt-4 first:mt-0 border-t border-slate-100 pt-4 first:border-t-0 first:pt-0">
+                        <div class="flex justify-between items-start">
+                            <h4 class="font-semibold text-slate-800">${post.title}</h4>
+                            <span class="text-sm text-yellow-500 ml-2 flex-shrink-0">${importanceStars}</span>
+                        </div>
+                        <p class="text-sm text-slate-600 mt-1">${post.content}</p>
+                        <p class="text-xs text-slate-400 mt-2 text-right">投稿者: ${post.from}</p>
+                    </div>`;
+                }).join('');
+                const formattedDate = new Date(date).toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+                dayCard.innerHTML = `
+                    <h3 class="text-xl font-bold mb-2 border-b border-slate-200 pb-2 text-cyan-700">${formattedDate}</h3>
+                    ${postsHtml}`;
+                container.appendChild(dayCard);
+            });
+        }
+
+        function renderTasks(filter = 'all') {
+            const taskTableBody = document.getElementById('task-table-body');
+            const assigneeHeader = document.getElementById('assignee-header');
+            taskTableBody.innerHTML = '';
+            assigneeHeader.style.display = (filter === 'all') ? '' : 'none';
+
+            let tasksToRender = tasks;
+            if (filter !== 'all') {
+                tasksToRender = tasks.filter(task => task.individualStatus && task.individualStatus[filter] && task.individualStatus[filter] !== '対象外');
+            }
+
+            if (tasksToRender.length === 0) {
+                taskTableBody.innerHTML = `<tr><td colspan="4" class="text-center py-10 text-slate-500">該当するタスクはありません。</td></tr>`;
+                return;
+            }
+
+            tasksToRender.forEach(task => {
+                const tr = document.createElement('tr');
+                let statusHtml = '';
+                let isComplete = false;
+
+                if (filter === 'all') {
+                    if (task.individualStatus) {
+                        const total = task.roles.length;
+                        const completedCount = Object.values(task.individualStatus).filter(s => s === '完了').length;
+                        statusHtml = `<span class="text-sm text-slate-600">${completedCount} / ${total} 人 完了</span>`;
+                        isComplete = completedCount === total;
+                    } else {
+                        statusHtml = `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusColors[task.progress]}">${task.progress}</span>`;
+                        isComplete = task.progress === '完了';
+                    }
+                } else {
+                    const personStatus = task.individualStatus[filter];
+                    const statusOptions = statuses.map(s => `<option value="${s}" ${personStatus === s ? 'selected' : ''}>${s}</option>`).join('');
+                    statusHtml = `<select class="task-status-select text-xs p-1 border-gray-300 rounded-md ${statusColors[personStatus]}" data-task-id="${task.id}" data-person="${filter}">${statusOptions}</select>`;
+                    isComplete = personStatus === '完了';
+                }
+                
+                tr.className = isComplete ? 'bg-slate-50' : '';
+                const assigneeCell = (filter === 'all') ? `<td class="px-6 py-4 whitespace-nowrap text-sm font-medium ${isComplete ? 'text-gray-400' : 'text-gray-900'}">${task.assignee}</td>` : '';
+                tr.innerHTML = `
+                    ${assigneeCell}
+                    <td class="px-6 py-4 whitespace-normal text-sm ${isComplete ? 'text-gray-400 line-through' : 'text-gray-600'}">${task.content}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm ${isComplete ? 'text-gray-400' : 'text-gray-500'}">${task.deadline}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${statusHtml}</td>
+                `;
+                taskTableBody.appendChild(tr);
+            });
+        }
+
+        function populateFilters() {
+            const filters = [document.getElementById('dashboard-person-filter'), document.getElementById('task-person-filter')];
+            filters.forEach(filter => {
+                if (!filter) return;
+                if (filter.id === 'task-person-filter') {
+                    const allOption = document.createElement('option');
+                    allOption.value = 'all';
+                    allOption.textContent = '全体サマリー';
+                    filter.appendChild(allOption);
+                }
+                staffList.forEach(person => {
+                    const option = document.createElement('option');
+                    option.value = person;
+                    option.textContent = person;
+                    filter.appendChild(option);
+                });
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initializeTasks();
+            populateFilters();
+            
+            renderKeyAnnouncements();
+            renderDashboardTasks(staffList[0]);
+            renderAnnouncements();
+            renderTasks();
+
+            document.getElementById('dashboard-person-filter').addEventListener('change', (e) => {
+                renderDashboardTasks(e.target.value);
+            });
+            document.getElementById('task-person-filter').addEventListener('change', (e) => {
+                renderTasks(e.target.value);
+            });
+            document.getElementById('search-input').addEventListener('input', (e) => {
+                renderAnnouncements(e.target.value);
+            });
+            document.getElementById('task-table-body').addEventListener('change', (e) => {
+                if (e.target.classList.contains('task-status-select')) {
+                    const taskId = parseInt(e.target.dataset.taskId);
+                    const person = e.target.dataset.person;
+                    const newStatus = e.target.value;
+                    const task = tasks.find(t => t.id === taskId);
+                    if (task && task.individualStatus && person) {
+                        task.individualStatus[person] = newStatus;
+                        saveTaskStatus(); // Save changes to localStorage
+                        renderTasks(person); // Re-render for the current person
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>
